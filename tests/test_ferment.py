@@ -175,3 +175,39 @@ def test_logbook(tmp_path, capsys):
     log.write_text(lines[0] + "\n0.5,0.1,0.1,70,25,8,5,5,5\n")
     with pytest.raises(ValueError, match="line 2"):
         F.read_log(log, SP)
+
+
+def test_batches_that_still_ferment_are_not_proposed_again(tmp_path, capsys):
+    """Asking twice before the first tasting used to give the same recipes twice."""
+    from pathlib import Path
+
+    limits, log = Path(__file__).parents[1] / "examples" / "sourdough.yaml", tmp_path / "log.csv"
+    for _ in range(3):
+        assert main(["next", str(limits), str(log), "--jars", "2", "--add"]) == 0
+    assert "4 still without a score" in capsys.readouterr().out
+    W = F.read_waiting(log, SP)
+    assert len(W) == 6 and len(np.unique(W, axis=0)) == 6
+    assert np.allclose(W, F.suggest(SP, np.empty((0, 6)), [], jars=6))  # as if asked at once
+
+
+def test_waiting_recipes_steer_the_model():
+    k = F.Kitchen(seed=2)
+    X = F.suggest(SP, np.empty((0, 6)), [], jars=6)
+    Y = [k.serve(x) for x in X]
+    together = F.suggest(SP, X, Y, jars=2, rng=1)
+    later = F.suggest(SP, X, Y, jars=1, rng=1, waiting=together[:1])
+    assert np.abs(SP.scaled(later) - SP.scaled(together[:1])).max() > 0.02
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig"])
+def test_logbook_from_a_spreadsheet(tmp_path, encoding):
+    log = tmp_path / "log.csv"
+    head = ",".join([*SP.names, "score 1", "score 2"])
+    log.write_text(head + "\n60%,20%,20%,70,25,8,6,7", encoding=encoding)  # no last line break
+    F.write_plan(log, SP, [[0.5, 0.3, 0.2, 72, 24, 9]])
+    X, Y = F.read_log(log, SP)
+    assert np.allclose(X, [[0.6, 0.2, 0.2, 70, 25, 8]]) and Y[0].tolist() == [6, 7]
+    assert np.allclose(F.read_waiting(log, SP), [[0.5, 0.3, 0.2, 72, 24, 9]])
+    log.write_text(head + "\n0.6,0.2,0.2,warm,25,8,6,7\n", encoding=encoding)
+    with pytest.raises(ValueError, match="line 2: .* not 'warm'"):
+        F.read_log(log, SP)

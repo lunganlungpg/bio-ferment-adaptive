@@ -25,24 +25,39 @@ def opening(space: Space, n: int = 6) -> np.ndarray:
 
 
 def suggest(
-    space: Space, X, scores, jars: int = 1, first: int = 6, how: str = "hopeful", rng=None
+    space: Space,
+    X,
+    scores,
+    jars: int = 1,
+    first: int = 6,
+    how: str = "hopeful",
+    rng=None,
+    waiting=(),
 ) -> np.ndarray:
     """The next recipes, one for each jar that ferments at the same time.
 
     'hopeful': highest value of expected score plus one standard deviation. For the second and
     third jar the model pretends that the earlier ones came out as expected.
     'thompson': each jar gets the best recipe of its own random 'possible truth'.
+    waiting: recipes that are still fermenting. They are treated like earlier jars of this round,
+    so that nothing is proposed twice.
     """
     if how not in ("hopeful", "thompson"):
         raise ValueError("how must be 'hopeful' or 'thompson'")
     rng = np.random.default_rng(rng)
     X = np.asarray(X, float).reshape(-1, len(space.names))
     scores = list(scores)
+    waiting = list(np.asarray(waiting, float).reshape(-1, len(space.names)))
     out = []
     model = None
-    for _ in range(jars):
+    for jar in range(-len(waiting), jars):
         done = len(X)
-        if done < first:
+        if jar < 0:
+            x = waiting[jar]
+            told = [np.mean(summary(scores)[0])] if scores else [5.0]
+            if done >= first and len(X) > 1:
+                told = [Taste(space, X, scores).predict(x)[0][0]]
+        elif done < first:
             x = space.round(opening(space, first)[done])
             told = [np.mean(summary(scores)[0])] if scores else [5.0]
         else:
@@ -54,7 +69,8 @@ def suggest(
                 m, s = model.predict(C)
                 x = space.round(C[np.argmax(m + s)])
             told = [model.predict(x)[0][0]]
-        out.append(x)
+        if jar >= 0:
+            out.append(x)
         X, scores = np.vstack([X, x]), [*scores, told]
     return np.array(out)
 
