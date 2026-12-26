@@ -4,7 +4,7 @@ import argparse
 import sys
 
 from .choose import best, suggest
-from .logbook import read_log, read_space, write_plan
+from .logbook import read_log, read_space, read_waiting, write_plan
 from .model import without_habits
 
 
@@ -34,7 +34,10 @@ def main(argv=None) -> int:
         print(f"expected score {m:.1f} ± {s:.1f}")
         return 0
     seed = a.seed if a.seed is not None else len(Y)
-    recipes = suggest(space, X, Y, a.jars, rng=seed)
+    waiting = read_waiting(a.log, space)
+    if len(waiting):
+        print(f"{len(waiting)} still without a score; the proposals differ from them")
+    recipes = suggest(space, X, Y, a.jars, rng=seed, waiting=waiting)
     for i, x in enumerate(recipes, 1):
         print(f"jar {i}: {show(x)}")
     if a.add:

@@ -17,24 +17,57 @@ def read_space(path) -> Space:
     return Space(pair(raw["shares"]), pair(raw.get("process")), steps)
 
 
-def read_log(path, space: Space) -> tuple[np.ndarray, list[np.ndarray]]:
-    """Columns named like the settings; every other column with numbers named 'score...' is a taster."""
+def _rows(path) -> list[dict[str, str]]:
+    """Lines of the logbook. Files saved by a spreadsheet start with an invisible mark (BOM)."""
     path = Path(path)
     if not path.exists():
-        return np.empty((0, len(space.names))), []
-    with path.open(encoding="utf8", newline="") as f:
-        rows = list(csv.DictReader(f))
-    tasters = [k for k in (rows[0] if rows else {}) if k and k.lower().startswith("score")]
+        return []
+    with path.open(encoding="utf-8-sig", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def _number(text: str | None, line: int, column: str) -> float:
+    """A number as people and spreadsheets write it: 0.55 or 55%."""
+    t = (text or "").strip()
+    try:
+        return float(t[:-1]) / 100 if t.endswith("%") else float(t)
+    except ValueError:
+        raise ValueError(f"line {line}: {column!r} needs a number, not {t!r}") from None
+
+
+def _recipe(row, line: int, space: Space) -> np.ndarray:
+    missing = [n for n in space.names if n not in row]
+    if missing:
+        raise ValueError(f"the logbook has no column {missing[0]!r}")
+    x = np.array([_number(row[n], line, n) for n in space.names])
+    if abs(x[: space.q].sum() - 1) > 0.02:
+        raise ValueError(f"line {line}: the shares sum to {x[: space.q].sum():.2f}, not 1")
+    x[: space.q] /= x[: space.q].sum()
+    return x
+
+
+def _scores(row, line: int) -> np.ndarray:
+    tasters = [k for k in row if k and k.lower().startswith("score")]
+    return np.array(
+        [_number(row[k], line, k) if (row[k] or "").strip() else np.nan for k in tasters]
+    )
+
+
+def read_waiting(path, space: Space) -> np.ndarray:
+    """Recipes in the logbook that nobody has tasted yet: they are still fermenting."""
+    rows = [(i, r) for i, r in enumerate(_rows(path), 2) if np.isnan(_scores(r, i)).all()]
+    rows = [(i, r) for i, r in rows if any((r.get(n) or "").strip() for n in space.names)]
+    return np.array([_recipe(r, i, space) for i, r in rows]).reshape(-1, len(space.names))
+
+
+def read_log(path, space: Space) -> tuple[np.ndarray, list[np.ndarray]]:
+    """Columns named like the settings; every other column with numbers named 'score...' is a taster."""
     X, Y = [], []
-    for i, r in enumerate(rows, 2):
-        y = np.array([float(r[k]) if (r[k] or "").strip() else np.nan for k in tasters])
+    for i, r in enumerate(_rows(path), 2):
+        y = _scores(r, i)
         if np.isnan(y).all():
-            continue  # still fermenting
-        x = np.array([float(r[n]) for n in space.names])
-        if abs(x[: space.q].sum() - 1) > 0.02:
-            raise ValueError(f"line {i}: the shares sum to {x[: space.q].sum():.2f}, not 1")
-        x[: space.q] /= x[: space.q].sum()
-        X.append(x)
+            continue  # still fermenting, see `read_waiting`
+        X.append(_recipe(r, i, space))
         Y.append(y)
     return np.array(X).reshape(-1, len(space.names)), Y
 
@@ -42,13 +75,15 @@ def read_log(path, space: Space) -> tuple[np.ndarray, list[np.ndarray]]:
 def write_plan(path, space: Space, recipes, tasters: int = 3) -> None:
     """Append recipes with empty score columns to the logbook."""
     path = Path(path)
-    new = not path.exists()
+    text = path.read_text(encoding="utf-8-sig") if path.exists() else ""
+    new = not text.strip()
     if not new:
-        with path.open(encoding="utf8", newline="") as f:
-            head = next(csv.reader(f))
+        head = next(csv.reader(text.splitlines()))
     else:
         head = [*space.names, *(f"score {i + 1}" for i in range(tasters))]
     with path.open("a", encoding="utf8", newline="") as f:
+        if text and not text.endswith("\n"):
+            f.write("\n")  # some editors leave out the last line break
         w = csv.DictWriter(f, head, restval="", lineterminator="\n")
         if new:
             w.writeheader()
