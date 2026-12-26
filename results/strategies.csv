@@ -1,0 +1,29 @@
+strategy,batches,lost_points,se,worst_tenth,taste_on_the_way
+hopeful,12,0.663,0.0343,1.32,5.76
+hopeful,18,0.472,0.0246,0.956,6.12
+hopeful,24,0.415,0.0223,0.826,6.33
+hopeful,36,0.337,0.0198,0.711,6.6
+thompson,12,0.708,0.0362,1.32,5.2
+thompson,18,0.497,0.0245,0.883,5.39
+thompson,24,0.436,0.021,0.817,5.59
+thompson,36,0.321,0.0175,0.627,5.89
+moving simplex,12,0.797,0.0371,1.6,5.91
+moving simplex,18,0.717,0.0338,1.41,6.19
+moving simplex,24,0.607,0.0306,1.23,6.37
+moving simplex,36,0.542,0.0281,1,6.59
+one thing at a time,12,1.16,0.051,2.11,5.95
+one thing at a time,18,1.1,0.0504,2.1,6.12
+one thing at a time,24,1.08,0.049,1.92,6.22
+one thing at a time,36,1.04,0.0471,1.84,6.33
+"spread plan, smooth model",12,0.896,0.0449,1.8,3.66
+"spread plan, smooth model",18,0.616,0.0284,1.24,3.75
+"spread plan, smooth model",24,0.494,0.0239,1.02,3.84
+"spread plan, smooth model",36,0.392,0.0204,0.773,3.99
+"spread plan, quadratic model",12,1.56,0.0883,2.95,3.66
+"spread plan, quadratic model",18,1.08,0.0518,1.9,3.75
+"spread plan, quadratic model",24,0.918,0.0447,1.63,3.84
+"spread plan, quadratic model",36,0.813,0.0362,1.46,3.99
+"random, take the best",12,1.15,0.0484,2.01,4.41
+"random, take the best",18,0.997,0.0419,1.81,4.45
+"random, take the best",24,0.881,0.0354,1.59,4.46
+"random, take the best",36,0.717,0.0297,1.29,4.45
